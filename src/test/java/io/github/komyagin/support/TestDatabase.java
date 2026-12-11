@@ -1,4 +1,4 @@
-package io.github.komyagin.dao;
+package io.github.komyagin.support;
 
 import io.github.komyagin.util.ConnectionFactory;
 
@@ -17,14 +17,14 @@ import java.sql.Statement;
  * <p>Свойства JVM ставятся выше переменных окружения именно ради этого:
  * тест не зависит от того, что настроено на машине разработчика.
  */
-final class InMemoryDatabase {
+public final class TestDatabase {
 
     private static boolean started;
 
-    private InMemoryDatabase() {
+    private TestDatabase() {
     }
 
-    static synchronized void start() {
+    public static synchronized void start() {
         if (started) {
             return;
         }
@@ -50,7 +50,7 @@ final class InMemoryDatabase {
      * Пересоздаёт схему: каждый тест стартует с пустых таблиц и счётчиков
      * идентификаторов, поэтому тесты не зависят от порядка запуска.
      */
-    static void clear() {
+    public static void clear() {
         try (Connection connection = ConnectionFactory.getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA IF EXISTS lab CASCADE");
@@ -65,7 +65,7 @@ final class InMemoryDatabase {
     }
 
     private static String schema() {
-        try (InputStream input = InMemoryDatabase.class.getClassLoader().getResourceAsStream("schema-h2.sql")) {
+        try (InputStream input = TestDatabase.class.getClassLoader().getResourceAsStream("schema-h2.sql")) {
             if (input == null) {
                 throw new IllegalStateException("schema-h2.sql не найден в classpath");
             }

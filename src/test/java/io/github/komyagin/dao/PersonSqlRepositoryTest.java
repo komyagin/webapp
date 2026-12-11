@@ -1,6 +1,7 @@
 package io.github.komyagin.dao;
 
 import io.github.komyagin.model.Category;
+import io.github.komyagin.support.TestDatabase;
 import io.github.komyagin.model.Person;
 import io.github.komyagin.util.DataAccessException;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,12 +21,12 @@ class PersonSqlRepositoryTest {
 
     @BeforeAll
     static void startDatabase() {
-        InMemoryDatabase.start();
+        TestDatabase.start();
     }
 
     @BeforeEach
     void clear() {
-        InMemoryDatabase.clear();
+        TestDatabase.clear();
     }
 
     @Test
