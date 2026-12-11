@@ -2,165 +2,166 @@ package io.github.komyagin.dao;
 
 import io.github.komyagin.model.Category;
 import io.github.komyagin.model.Notice;
-import io.github.komyagin.service.SqlToNotice;
 import io.github.komyagin.util.ConnectionFactory;
+import io.github.komyagin.util.DataAccessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class NoticeSqlRepository implements NoticeRepository {
 
     private static final Logger logger = LoggerFactory.getLogger(NoticeSqlRepository.class);
 
-    private static final String NOTICE_SELECT_ALL_SQL = "SELECT * FROM lab.notice";
-    private static final String NOTICE_SELECT_BY_ID_SQL = "SELECT * FROM lab.notice WHERE id = ?";
-    private static final String NOTICE_INSERT_SQL = "INSERT INTO lab.notice " +
-            "(person_id, header, body, tel_number, created_date, updated_date, category) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?)";
-    private static final String NOTICE_UPDATE_BY_ID_SQL = "UPDATE lab.notice SET person_id = ?, header = ?, body = ?, " +
-            "tel_number = ?, updated_date = ?, category = ? WHERE id = ?";
-    private static final String NOTICE_DELETE_SQL = "DELETE FROM lab.notice WHERE id = ?";
-    private static final String NOTICE_SELECT_ALL_BY_PERSON_ID_SQL = "SELECT * FROM lab.notice WHERE person_id = ?";
+    private static final String COLUMNS =
+            "id, person_id, header, body, tel_number, created_date, updated_date, category";
 
-    private static final String PERSONS_NOTICES_DELETE_BY_PERSON_ID_SQL = "DELETE FROM lab.notice WHERE person_id = ?";
+    private static final String SELECT_BY_ID = "SELECT " + COLUMNS + " FROM lab.notice WHERE id = ?";
+    private static final String SELECT_ALL = "SELECT " + COLUMNS + " FROM lab.notice ORDER BY id";
+    private static final String SELECT_BY_PERSON_ID =
+            "SELECT " + COLUMNS + " FROM lab.notice WHERE person_id = ? ORDER BY id";
+    private static final String INSERT = "INSERT INTO lab.notice "
+            + "(person_id, header, body, tel_number, created_date, updated_date, category) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+    private static final String UPDATE = "UPDATE lab.notice SET person_id = ?, header = ?, body = ?, "
+            + "tel_number = ?, updated_date = ?, category = ? WHERE id = ?";
+    private static final String DELETE = "DELETE FROM lab.notice WHERE id = ?";
 
     @Override
-    public boolean addNotice(Notice notice) {
-
+    public Optional<Notice> findById(int id) {
         try (Connection connection = ConnectionFactory.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(NOTICE_INSERT_SQL)) {
-            preparedStatement.setInt(1, notice.getPersonId());
-            preparedStatement.setString(2, notice.getHeader());
-            preparedStatement.setString(3, notice.getBody());
-            preparedStatement.setString(4, notice.getTelNumber());
-            preparedStatement.setTimestamp(5, Timestamp.valueOf(notice.getCreatedLocalDateTime()));
-            preparedStatement.setTimestamp(6, Timestamp.valueOf(notice.getUpdatedLocalDateTime()));
-            preparedStatement.setString(7, notice.getCategory().toString());
-            if (preparedStatement.executeUpdate() > 0) {
-                logger.info("INSERT notice to DB is done");
-                return true;
-            } else {
-                logger.error("INSERT notice to DB is undone");
-                return false;
+             PreparedStatement statement = connection.prepareStatement(SELECT_BY_ID)) {
+            statement.setInt(1, id);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? Optional.of(map(resultSet)) : Optional.empty();
             }
         } catch (SQLException e) {
-            logger.error("SQL error {}", e.getMessage());
-            return false;
+            throw onSqlFailure("не удалось прочитать объявление по id=" + id, e);
         }
     }
 
     @Override
-    public Notice getNotice(int id) {
+    public List<Notice> findAll() {
+        return query(SELECT_ALL, null);
+    }
+
+    @Override
+    public List<Notice> findByPersonId(int personId) {
+        return query(SELECT_BY_PERSON_ID, personId);
+    }
+
+    @Override
+    public Notice create(Notice notice) {
+        LocalDateTime now = LocalDateTime.now();
+        notice.setCreatedLocalDateTime(now);
+        notice.setUpdatedLocalDateTime(now);
+
         try (Connection connection = ConnectionFactory.getConnection();
-             Statement statement = connection.createStatement();
-             PreparedStatement preparedStatement = connection.prepareStatement(NOTICE_SELECT_BY_ID_SQL)) {
-            preparedStatement.setInt(1, id);
-            return SqlToNotice.getNotice(preparedStatement.executeQuery());
-        } catch (SQLException e) {
-            logger.error("Notice not found {}", e);
-        }
-        return null;
-    }
-
-    @Override
-    public boolean updateNotice(Notice notice) {
-        if (getNotice(notice.getId()) != null) {
-            try (Connection connection = ConnectionFactory.getConnection();
-                 PreparedStatement preparedStatement = connection.prepareStatement(NOTICE_UPDATE_BY_ID_SQL)) {
-                preparedStatement.setInt(1, notice.getPersonId());
-                preparedStatement.setString(2, notice.getHeader());
-                preparedStatement.setString(3, notice.getBody());
-                preparedStatement.setString(4, notice.getTelNumber());
-                preparedStatement.setTimestamp(5, Timestamp.valueOf(notice.getUpdatedLocalDateTime()));
-                preparedStatement.setString(6, notice.getCategory().toString());
-                preparedStatement.setInt(7, notice.getId());
-                if (preparedStatement.executeUpdate() > 0) {
-                    logger.info("UPDATE notice to DB is done");
-                    return true;
-                } else {
-                    logger.warn("UPDATE notice to DB is undone");
-                    return false;
+             PreparedStatement statement =
+                     connection.prepareStatement(INSERT, new String[]{"id"})) {
+            statement.setInt(1, notice.getPersonId());
+            statement.setString(2, notice.getHeader());
+            statement.setString(3, notice.getBody());
+            statement.setString(4, notice.getTelNumber());
+            statement.setTimestamp(5, Timestamp.valueOf(notice.getCreatedLocalDateTime()));
+            statement.setTimestamp(6, Timestamp.valueOf(notice.getUpdatedLocalDateTime()));
+            statement.setString(7, nameOf(notice));
+            if (statement.executeUpdate() != 1) {
+                throw new DataAccessException("База не сообщила, что объявление добавлено");
+            }
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (!keys.next()) {
+                    throw new DataAccessException("База не вернула идентификатор добавленного объявления");
                 }
-            } catch (SQLException e) {
-                logger.error("UPDATE SQL error {}", e);
-                return false;
+                notice.setId(keys.getInt(1));
             }
-        } else {
-            return false;
-        }
-    }
-
-    @Override
-    public boolean removeNotice(int id) {
-
-        try (Connection connection = ConnectionFactory.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(NOTICE_DELETE_SQL)) {
-            preparedStatement.setInt(1, id);
-            if (preparedStatement.executeUpdate() > 0) {
-                logger.info("Notice is deleted");
-                return true;
-            } else {
-                logger.error("Notice is not deleted");
-                return false;
-            }
+            logger.debug("Created notice id={}", notice.getId());
+            return notice;
         } catch (SQLException e) {
-            logger.error("Removing notice error {}", e);
-            return false;
+            throw onSqlFailure("не удалось добавить объявление", e);
         }
     }
 
     @Override
-    public List<Notice> getAllNotices() {
-        List<Notice> list = new ArrayList<>();
+    public boolean update(Notice notice) {
+        // Дату создания обновляющий запрос не трогает, а дата изменения ставится
+        // на сервере: клиенту она диктовать нечего.
+        notice.setUpdatedLocalDateTime(LocalDateTime.now());
 
         try (Connection connection = ConnectionFactory.getConnection();
-             Statement statement = connection.createStatement();
-             ResultSet resultSet = statement.executeQuery(NOTICE_SELECT_ALL_SQL)) {
-            list = SqlToNotice.getAllNotices(resultSet);
+             PreparedStatement statement = connection.prepareStatement(UPDATE)) {
+            statement.setInt(1, notice.getPersonId());
+            statement.setString(2, notice.getHeader());
+            statement.setString(3, notice.getBody());
+            statement.setString(4, notice.getTelNumber());
+            statement.setTimestamp(5, Timestamp.valueOf(notice.getUpdatedLocalDateTime()));
+            statement.setString(6, nameOf(notice));
+            statement.setInt(7, notice.getId());
+            return statement.executeUpdate() == 1;
         } catch (SQLException e) {
-            logger.error("Cannot get all notices {}", e.getMessage());
+            throw onSqlFailure("не удалось обновить объявление id=" + notice.getId(), e);
         }
-        return list;
-    }
-
-    public boolean removeNoticesByPersonId(int id) {
-        try (Connection connection = ConnectionFactory.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(PERSONS_NOTICES_DELETE_BY_PERSON_ID_SQL)) {
-            preparedStatement.setInt(1, id);
-            if (preparedStatement.executeUpdate() > 0) {
-                logger.info("Notices by person_id removed");
-                return true;
-            }
-        }catch (SQLException e) {
-            logger.error("Notices didn't removed", e);
-            return false;
-        }
-        return false;
     }
 
     @Override
-    public List<Notice> getAllNoticesByPersonId(int personId) {
-        List<Notice> list = new ArrayList<>();
-
+    public boolean delete(int id) {
         try (Connection connection = ConnectionFactory.getConnection();
-             PreparedStatement preparedStatement = connection.prepareStatement(NOTICE_SELECT_ALL_BY_PERSON_ID_SQL)) {
-            preparedStatement.setInt(1, personId);
-            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+             PreparedStatement statement = connection.prepareStatement(DELETE)) {
+            statement.setInt(1, id);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw onSqlFailure("не удалось удалить объявление id=" + id, e);
+        }
+    }
+
+    private static List<Notice> query(String sql, Integer personId) {
+        try (Connection connection = ConnectionFactory.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (personId != null) {
+                statement.setInt(1, personId);
+            }
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<Notice> notices = new ArrayList<>();
                 while (resultSet.next()) {
-                    Category category = Category.valueOf((resultSet.getString(8)).toUpperCase());
-                    Notice notice = new Notice(resultSet.getInt(1), resultSet.getInt(2),
-                            resultSet.getString(3), resultSet.getString(4),
-                            resultSet.getString(5), resultSet.getTimestamp(6).toLocalDateTime(),
-                            resultSet.getTimestamp(7).toLocalDateTime(), category);
-                    list.add(notice);
+                    notices.add(map(resultSet));
                 }
+                return notices;
             }
         } catch (SQLException e) {
-            logger.error("SELECT notice BY peson_id error {}", e.getMessage());
+            throw onSqlFailure("не удалось прочитать список объявлений", e);
         }
-        return list;
+    }
+
+    private static String nameOf(Notice notice) {
+        return notice.getCategory() == null ? null : notice.getCategory().name();
+    }
+
+    private static Notice map(ResultSet resultSet) throws SQLException {
+        return new Notice(
+                resultSet.getInt("id"),
+                resultSet.getInt("person_id"),
+                resultSet.getString("header"),
+                resultSet.getString("body"),
+                resultSet.getString("tel_number"),
+                toLocalDateTime(resultSet.getTimestamp("created_date")),
+                toLocalDateTime(resultSet.getTimestamp("updated_date")),
+                Category.from(resultSet.getString("category")));
+    }
+
+    private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime();
+    }
+
+    private static DataAccessException onSqlFailure(String what, SQLException cause) {
+        logger.error("{}: {}", what, cause.getMessage(), cause);
+        return new DataAccessException(what + ": " + cause.getMessage(), cause);
     }
 }

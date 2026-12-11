@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS lab.person
     first_name TEXT   NOT NULL,
     last_name  TEXT   NOT NULL,
     email      TEXT   NOT NULL UNIQUE,
-    category   TEXT
+    category   TEXT   NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS lab.notice
@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS lab.notice
     tel_number   TEXT      NOT NULL,
     created_date TIMESTAMP NOT NULL,
     updated_date TIMESTAMP NOT NULL,
-    category     TEXT,
-    FOREIGN KEY (person_id) REFERENCES lab.person (id)
+    category     TEXT      NOT NULL,
+    -- Каскад обязателен: без него удаление человека с объявлениями упиралось
+    -- в ограничение внешнего ключа, а контроллер выдавал за это 404.
+    FOREIGN KEY (person_id) REFERENCES lab.person (id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS notice_person_id_idx ON lab.notice (person_id);

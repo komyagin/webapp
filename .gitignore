@@ -1,7 +1,15 @@
+# Maven
+target/
+
+# IntelliJ
 /.idea/
 /*.iml
-/target/
+
+# Логи Logback
+logs/
+
+# Артефакты сборки
 /*.jar
-/*.class
-/*.zip
 /*.war
+/*.zip
+/*.class

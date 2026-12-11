@@ -1,132 +1,133 @@
 package io.github.komyagin.controller;
 
+import io.github.komyagin.model.Notice;
 import io.github.komyagin.model.Person;
-import io.github.komyagin.service.NoticeService;
 import io.github.komyagin.service.PersonService;
-import io.swagger.annotations.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
-import javax.ws.rs.*;
+import javax.validation.Valid;
+import javax.ws.rs.Consumes;
+import javax.ws.rs.DELETE;
+import javax.ws.rs.GET;
+import javax.ws.rs.POST;
+import javax.ws.rs.PUT;
+import javax.ws.rs.Path;
+import javax.ws.rs.PathParam;
+import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.net.URI;
 import java.util.List;
 
 @Path("/persons")
-@Api(value = "persons", description = "Operation with persons in database")
+@Tag(name = "persons", description = "People who publish notices")
 public class PersonController {
 
-    private final PersonService personService = new PersonService();
-    private final NoticeService noticeService = new NoticeService();
+    private final PersonService people;
+
+    /** Создаётся Jersey. */
+    public PersonController() {
+        this(new PersonService());
+    }
+
+    public PersonController(PersonService people) {
+        this.people = people;
+    }
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
-    @ApiOperation(
-            value = "Getting all of the persons from DB created by user",
-            response = Person.class,
-            responseContainer = "List")
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Persons are received"),
-            @ApiResponse(code = 404, message = "DB has no persons"),
-    })
-    public Response getPerson() {
-        List<Person> people = personService.getAllPersons();
-        if (!people.isEmpty()) {
-            return Response.status(200).entity(people).build();
-        } else {
-            return Response.status(404).entity("Persons - Not found").build();
-        }
+    @Operation(summary = "List all people", operationId = "listPersons")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "All people; an empty list if there are none",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = Person.class)))))
+    public List<Person> list() {
+        return people.findAll();
     }
 
     @GET
     @Path("/{id}")
-    @ApiOperation(value = "Get user by its ID", response = Person.class, notes = "You need to know user's ID")
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Person is received by ID"),
-            @ApiResponse(code = 404, message = "Person by ID not found")
-    })
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getPerson(
-            @ApiParam(value = "Person ID that you need to get user")
-            @PathParam("id") Integer id) {
-        Person person = personService.getPerson(id);
-        if (person != null) {
-            return Response.status(200).entity(person).build();
-        } else {
-            return Response.status(404).entity("Person by id=" + id + " not found").build();
-        }
+    @Operation(summary = "Get one person by id", operationId = "getPerson")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Person found",
+                    content = @Content(schema = @Schema(implementation = Person.class))),
+            @ApiResponse(responseCode = "404", description = "No such person")
+    })
+    public Person get(@PathParam("id") int id) {
+        return people.findById(id).orElseThrow(() -> NotFound.forEntity("Person", id));
     }
 
     @GET
     @Path("/{id}/notices")
-    @ApiOperation(
-            value = "Get user's notices by its ID",
-            response = List.class,
-            notes = "You can receive notices only if person added it"
-    )
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Person's notices are received"),
-            @ApiResponse(code = 404, message = "Person has no notices")
-    })
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getPersonsNotices(
-            @ApiParam(value = "Person's ID that you need to receive its notices")
-            @PathParam("id") Integer id) {
-        List notices = noticeService.getNoticeByPersonId(id);
-        if (!notices.isEmpty()) {
-            return Response.status(200).entity(notices).build();
-        } else {
-            return Response.status(404).entity("Person by id " + id + " doesn't have notices").build();
+    @Operation(summary = "List notices of one person", operationId = "listPersonNotices")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Notices of the person; empty list if they have none",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = Notice.class)))),
+            @ApiResponse(responseCode = "404", description = "No such person")
+    })
+    public List<Notice> notices(@PathParam("id") int id) {
+        if (!people.exists(id)) {
+            throw NotFound.forEntity("Person", id);
         }
+        return people.noticesOf(id);
     }
 
     @POST
-    @ApiOperation(value = "Add user")
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Person added"),
-            @ApiResponse(code = 406, message = "Not acceptable input data")
-    })
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response addPerson(@ApiParam(value = "Person object that needs to be added to database", required = true)
-                                      Person person) {
-        if (personService.addPerson(person)) {
-            return Response.status(200).entity("Person added").build();
-        } else {
-            return Response.status(406).entity("Not acceptable").build();
-        }
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Create a person", operationId = "createPerson")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Person created",
+                    headers = @Header(name = "Location", description = "Address of the created person"),
+                    content = @Content(schema = @Schema(implementation = Person.class))),
+            @ApiResponse(responseCode = "400", description = "Malformed or invalid input")
+    })
+    public Response create(@Valid Person person) {
+        Person created = people.create(person);
+        // Относительный Location разрешён спецификацией HTTP. Абсолютный зависел бы
+        // от того, за каким префиксом развёрнут WAR, поэтому его не подставляем.
+        return Response.created(URI.create("persons/" + created.getId())).entity(created).build();
     }
 
     @PUT
-    @ApiOperation(value = "Update user")
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Person updated"),
-            @ApiResponse(code = 406, message = "Not acceptable input data")
-    })
+    @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response updatePerson(@ApiParam(value = "Person object that needs to be added to database", required = true)
-                                         Person person) {
-        if (personService.updatePerson(person)) {
-            return Response.status(200).entity("Person updated").build();
-        } else {
-            return Response.status(406).entity("Not acceptable").build();
+    @Produces(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Replace a person", operationId = "updatePerson")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Updated person",
+                    content = @Content(schema = @Schema(implementation = Person.class))),
+            @ApiResponse(responseCode = "400", description = "Malformed or invalid input"),
+            @ApiResponse(responseCode = "404", description = "No such person")
+    })
+    public Person update(@PathParam("id") int id, @Valid Person person) {
+        // Идентификатор берётся из адреса, а не из тела: PUT адресный и идемпотентный,
+        // и тело не должно переписывать чужую запись.
+        person.setId(id);
+        if (!people.update(person)) {
+            throw NotFound.forEntity("Person", id);
         }
+        return people.findById(id).orElseThrow(() -> NotFound.forEntity("Person", id));
     }
 
     @DELETE
-    @ApiOperation(value = "Delete user by its ID", notes = "You need to know user ID to delete user. All person's " +
-            "notices will be deleted.")
-    @ApiResponses(value = {
-            @ApiResponse(code = 200, message = "Person is deleted"),
-            @ApiResponse(code = 404, message = "Person not found")
-    })
     @Path("/{id}")
-    public Response deletePerson(
-            @ApiParam(value = "Person's ID that you need to delete user")
-            @PathParam("id") int id) {
-        if (personService.removePerson(id)) {
-            noticeService.removeNoticesByPersonId(id);
-            return Response.status(204).entity("Person deleted").build();
-        } else {
-            return Response.status(404).entity("Person not found").build();
+    @Operation(summary = "Delete a person together with their notices", operationId = "deletePerson")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Person deleted"),
+            @ApiResponse(responseCode = "404", description = "No such person")
+    })
+    public Response delete(@PathParam("id") int id) {
+        if (!people.delete(id)) {
+            throw NotFound.forEntity("Person", id);
         }
+        return Response.noContent().build();
     }
-
 }

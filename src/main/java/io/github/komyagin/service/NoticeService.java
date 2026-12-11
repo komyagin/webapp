@@ -1,38 +1,45 @@
 package io.github.komyagin.service;
 
+import io.github.komyagin.dao.NoticeRepository;
 import io.github.komyagin.dao.NoticeSqlRepository;
 import io.github.komyagin.model.Notice;
 
 import java.util.List;
+import java.util.Optional;
 
 public class NoticeService {
-    private final NoticeSqlRepository noticeSqlRepository = new NoticeSqlRepository();
 
-    public Notice getNotice(int id) {
-        return noticeSqlRepository.getNotice(id);
+    private final NoticeRepository notices;
+
+    public NoticeService() {
+        this(new NoticeSqlRepository());
     }
 
-    public List<Notice> getAllNotices() {
-        return noticeSqlRepository.getAllNotices();
+    public NoticeService(NoticeRepository notices) {
+        this.notices = notices;
     }
 
-    public boolean addNotice(Notice notice) {
-        return noticeSqlRepository.addNotice(notice);
+    public List<Notice> findAll() {
+        return notices.findAll();
     }
 
-    public boolean updateNotice(Notice notice) {
-        return noticeSqlRepository.updateNotice(notice);
+    public Optional<Notice> findById(int id) {
+        return notices.findById(id);
     }
 
-    public boolean removeNotice(int id) {
-        return noticeSqlRepository.removeNotice(id);
+    public List<Notice> findByPersonId(int personId) {
+        return notices.findByPersonId(personId);
     }
 
-    public List<Notice> getNoticeByPersonId(int personId) {
-        return noticeSqlRepository.getAllNoticesByPersonId(personId);
+    public Notice create(Notice notice) {
+        return notices.create(notice);
     }
 
-    public boolean removeNoticesByPersonId(int personId) {
-        return noticeSqlRepository.removeNoticesByPersonId(personId);
+    public boolean update(Notice notice) {
+        return notices.update(notice);
+    }
+
+    public boolean delete(int id) {
+        return notices.delete(id);
     }
 }

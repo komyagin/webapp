@@ -3,21 +3,22 @@
     "io.github.komyagin.controller",
     "io.github.komyagin.model"
   ],
-  "prettyPrint" : true,
+  "prettyPrint": true,
   "cacheTTL": 0,
   "openAPI": {
     "info": {
       "version": "1.0",
-      "title": "Swagger WebApp",
-      "description": "This is a sample server Petstore server. ",
-      "termsOfService": "http://swagger.io/terms/",
+      "title": "Notices web service",
+      "description": "CRUD REST service for classified notices: people publish notices, notices belong to people.",
       "contact": {
         "email": "komyagin.s@gmail.com"
-      },
-      "license": {
-        "name": "Apache 2.0",
-        "url": "http://www.apache.org/licenses/LICENSE-2.0.html"
       }
-    }
+    },
+    "servers": [
+      {
+        "url": "/webapp/api",
+        "description": "Default deployment of the webapp.war archive"
+      }
+    ]
   }
 }

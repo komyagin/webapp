@@ -39,7 +39,9 @@
     window.onload = function() {
       // Begin Swagger UI call region
       const ui = SwaggerUIBundle({
-        url: "http://localhost:8080/api/doc/openapi.json",
+        // Относительный адрес: страница лежит в корне приложения, а спецификация —
+        // в /api/openapi.json независимо от того, под каким путём развёрнут WAR.
+        url: "api/openapi.json",
         dom_id: '#swagger-ui',
         deepLinking: true,
         presets: [
