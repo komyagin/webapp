@@ -150,6 +150,10 @@ src/main/java/io/github/komyagin
 └── util         database connectivity
 ```
 
+## License
+
+Released under the MIT license — see [LICENSE](LICENSE).
+
 ## Original assignment
 
 > Exercise #3 — build a web service for working with classified notices.
