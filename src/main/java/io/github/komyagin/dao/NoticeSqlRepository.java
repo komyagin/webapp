@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +61,7 @@ public class NoticeSqlRepository implements NoticeRepository {
 
     @Override
     public Notice create(Notice notice) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = now();
         notice.setCreatedLocalDateTime(now);
         notice.setUpdatedLocalDateTime(now);
 
@@ -94,7 +95,7 @@ public class NoticeSqlRepository implements NoticeRepository {
     public boolean update(Notice notice) {
         // Дату создания обновляющий запрос не трогает, а дата изменения ставится
         // на сервере: клиенту она диктовать нечего.
-        notice.setUpdatedLocalDateTime(LocalDateTime.now());
+        notice.setUpdatedLocalDateTime(now());
 
         try (Connection connection = ConnectionFactory.getConnection();
              PreparedStatement statement = connection.prepareStatement(UPDATE)) {
@@ -138,6 +139,17 @@ public class NoticeSqlRepository implements NoticeRepository {
         } catch (SQLException e) {
             throw onSqlFailure("не удалось прочитать список объявлений", e);
         }
+    }
+
+    /**
+     * Колонка {@code TIMESTAMP} хранит только микросекунды, а {@code LocalDateTime.now()}
+     * на части платформ отдаёт наносекунды. Без усечения записанное значение не
+     * совпадает с прочитанным: на macOS часы идут с шагом в микросекунду и разница
+     * не видна, на Linux тест падал. Усекаем там, где ставим дату, — тогда то, что
+     * уходит в базу, ровно равно тому, что из неё возвращается.
+     */
+    private static LocalDateTime now() {
+        return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     private static String nameOf(Notice notice) {

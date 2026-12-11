@@ -76,6 +76,10 @@ class NoticeSqlRepositoryTest {
         Notice stored = notices.findById(created.getId()).orElseThrow();
         assertEquals("Changed", stored.getHeader());
         assertEquals(created.getCreatedLocalDateTime(), stored.getCreatedLocalDateTime());
+        // Регрессия на усечение: без него на Linux значение после round-trip
+        // теряет наносекунды и сравнение выше распадается.
+        assertEquals(0, stored.getCreatedLocalDateTime().getNano() % 1000,
+                "в базе микросекунды, наносекунд быть не должно");
     }
 
     @Test
