@@ -17,7 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>11</maven.compiler.release>
         <!-- Jersey 2.x is the javax.ws.rs line; 3.x and up moved to jakarta.* -->
-        <jersey.version>2.48</jersey.version>
+        <jersey.version>4.0.3</jersey.version>
         <swagger.version>2.2.56</swagger.version>
         <junit.version>5.14.5</junit.version>
     </properties>
